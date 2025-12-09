@@ -1,0 +1,1184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>IB BioPlanner Pro</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- React 18 & ReactDOM 18 (UMD) - Using cdnjs for better reliability -->
+    <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+    <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+    
+    <!-- Babel Standalone -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+    
+    <!-- jsPDF & AutoTable -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+      body { font-family: 'Inter', sans-serif; }
+      /* Custom Scrollbar */
+      ::-webkit-scrollbar { width: 8px; height: 8px; }
+      ::-webkit-scrollbar-track { background: #f1f5f9; }
+      ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+      ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+      
+      #error-container { display: none; padding: 20px; background: #fee2e2; color: #991b1b; border: 1px solid #f87171; margin: 20px; border-radius: 8px; }
+      
+      /* Hide native calendar picker indicator to use custom icon */
+      input[type="date"]::-webkit-calendar-picker-indicator {
+        background: transparent;
+        bottom: 0;
+        color: transparent;
+        cursor: pointer;
+        height: auto;
+        left: 0;
+        position: absolute;
+        right: 0;
+        top: 0;
+        width: auto;
+      }
+    </style>
+<script type="importmap">
+{
+  "imports": {
+    "react": "https://aistudiocdn.com/react@^19.2.1",
+    "react-dom/": "https://aistudiocdn.com/react-dom@^19.2.1/",
+    "react/": "https://aistudiocdn.com/react@^19.2.1/",
+    "lucide-react": "https://aistudiocdn.com/lucide-react@^0.556.0",
+    "jspdf": "https://aistudiocdn.com/jspdf@^3.0.4",
+    "jspdf-autotable": "https://aistudiocdn.com/jspdf-autotable@^5.0.2"
+  }
+}
+</script>
+</head>
+<body class="bg-slate-50 text-slate-900">
+    <div id="error-container">
+        <h3 class="font-bold text-lg">Application Error</h3>
+        <pre id="error-message" class="text-sm mt-2 whitespace-pre-wrap"></pre>
+        <p class="text-xs mt-4">If this error persists, try refreshing the page or checking your internet connection.</p>
+    </div>
+    <div id="root"></div>
+
+    <script>
+        // Global Error Handler
+        window.onerror = function(msg, url, lineNo, columnNo, error) {
+            const container = document.getElementById('error-container');
+            const message = document.getElementById('error-message');
+            if (container) {
+                container.style.display = 'block';
+                let displayMsg = msg;
+                if (typeof msg === 'string' && msg.toLowerCase().includes('script error')) {
+                    displayMsg = 'Script Error: A security restriction (CORS) or network issue prevented a script from loading.\nThis often happens in Google Sites if "unpkg.com" is blocked by your organization. We have switched to "cdnjs" to fix this.';
+                }
+                message.textContent = displayMsg + '\n\nSource: ' + url + '\nLine: ' + lineNo;
+            }
+            console.error('Global error:', error);
+            return false;
+        };
+    </script>
+
+    <script type="text/babel" data-presets="typescript,react">
+        /**
+         * ------------------------------------------------------------------
+         * 1. SETUP & ICONS (INLINE)
+         * ------------------------------------------------------------------
+         */
+        const React = window.React;
+        const ReactDOM = window.ReactDOM;
+        const { useState, useEffect, createContext, useContext, useRef, useCallback } = React;
+        
+        // --- INLINE ICONS ---
+        const IconBase = ({ children, size = 24, className = "" }) => (
+            <svg 
+                xmlns="http://www.w3.org/2000/svg" 
+                width={size} 
+                height={size} 
+                viewBox="0 0 24 24" 
+                fill="none" 
+                stroke="currentColor" 
+                strokeWidth="2" 
+                strokeLinecap="round" 
+                strokeLinejoin="round" 
+                className={className}
+            >
+                {children}
+            </svg>
+        );
+
+        const PlusCircle = (props) => <IconBase {...props}><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></IconBase>;
+        const CheckCircle = (props) => <IconBase {...props}><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></IconBase>;
+        const Trash2 = (props) => <IconBase {...props}><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></IconBase>;
+        const LinkIcon = (props) => <IconBase {...props}><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></IconBase>;
+        const FileText = (props) => <IconBase {...props}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></IconBase>;
+        const Activity = (props) => <IconBase {...props}><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></IconBase>;
+        const ChevronUp = (props) => <IconBase {...props}><polyline points="18 15 12 9 6 15"/></IconBase>;
+        const ChevronDown = (props) => <IconBase {...props}><polyline points="6 9 12 15 18 9"/></IconBase>;
+        const BookOpen = (props) => <IconBase {...props}><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></IconBase>;
+        const Lightbulb = (props) => <IconBase {...props}><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-1 1.5-2.4 1.5-3.8 0-3.2-2.8-6-6-6S6 4.8 6 8c0 1.4.5 2.8 1.5 3.8.8.8 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></IconBase>;
+        const PenTool = (props) => <IconBase {...props}><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/><circle cx="11" cy="11" r="2"/></IconBase>;
+        const X = (props) => <IconBase {...props}><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></IconBase>;
+        const Layout = (props) => <IconBase {...props}><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></IconBase>;
+        const CalendarIcon = (props) => <IconBase {...props}><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></IconBase>;
+        const CheckSquare = (props) => <IconBase {...props}><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></IconBase>;
+        const FileOutput = (props) => <IconBase {...props}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="12" y2="12"/><line x1="15" y1="15" x2="12" y2="12"/></IconBase>;
+        const Download = (props) => <IconBase {...props}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></IconBase>;
+        const Upload = (props) => <IconBase {...props}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></IconBase>;
+        const Save = (props) => <IconBase {...props}><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></IconBase>;
+        const RefreshCw = (props) => <IconBase {...props}><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></IconBase>;
+        const Database = (props) => <IconBase {...props}><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></IconBase>;
+
+        // jsPDF Setup
+        const { jsPDF } = window.jspdf || { jsPDF: class {} };
+
+        /**
+         * ------------------------------------------------------------------
+         * 2. CONSTANTS & DATA (Syllabus)
+         * ------------------------------------------------------------------
+         */
+        const SYLLABUS_DATA = [
+          // THEME A: UNITY AND DIVERSITY
+          {
+            id: "A1.1",
+            title: "Water",
+            theme: "Unity and Diversity",
+            levelCategory: "Molecules",
+            guidingQuestions: [
+              "What physical and chemical properties of water make it essential for life?",
+              "What are the challenges and opportunities of water as a habitat?"
+            ],
+            linkingQuestions: [
+              "How do the various intermolecular forces of attraction affect biological systems?",
+              "What biological processes only happen at or near surfaces?"
+            ],
+            subTopics: [
+              { id: "A1.1.1", title: "Water as the medium for life", description: "First cells originated in water and water remains the medium for most life processes.", level: "SL" },
+              { id: "A1.1.2", title: "Hydrogen bonds", description: "Consequence of polar covalent bonds within water molecules.", level: "SL" },
+              { id: "A1.1.3", title: "Cohesion of water molecules", description: "Due to hydrogen bonding; consequences include transport under tension and surface tension.", level: "SL" },
+              { id: "A1.1.4", title: "Adhesion of water", description: "Adhesion to polar/charged materials; capillary action in soil and plant cell walls.", level: "SL" },
+              { id: "A1.1.5", title: "Solvent properties", description: "Medium for metabolism and transport in plants and animals.", level: "SL" },
+              { id: "A1.1.6", title: "Physical properties", description: "Buoyancy, viscosity, thermal conductivity, specific heat capacity.", level: "SL" },
+              { id: "A1.1.7", title: "Extraplanetary origin of water", description: "Hypotheses limited to asteroids and reasons for retention.", level: "Additional HL" },
+              { id: "A1.1.8", title: "Search for extraterrestrial life", description: "Relationship to presence of water; Goldilocks zone.", level: "Additional HL" },
+            ]
+          },
+          { id: "A1.2", title: "Nucleic acids", theme: "Unity and Diversity", levelCategory: "Molecules", guidingQuestions: ["How does the structure of nucleic acids allow hereditary information to be stored?", "How does the structure of DNA facilitate accurate replication?"], subTopics: [{ id: "A1.2.1", title: "DNA as genetic material", level: "SL" }, { id: "A1.2.2", title: "Components of a nucleotide", level: "SL" }, { id: "A1.2.3", title: "Sugar-phosphate bonding", level: "SL" }, { id: "A1.2.4", title: "Bases", level: "SL" }, { id: "A1.2.5", title: "RNA structure", level: "SL" }, { id: "A1.2.6", title: "DNA double helix", level: "SL" }, { id: "A1.2.7", title: "Differences between DNA and RNA", level: "SL" }, { id: "A1.2.8", title: "Complementary base pairing", level: "SL" }, { id: "A1.2.9", title: "Diversity of base sequences", level: "SL" }, { id: "A1.2.10", title: "Conservation of the genetic code", level: "SL" }, { id: "A1.2.11", title: "Directionality of RNA and DNA", level: "Additional HL" }, { id: "A1.2.12", title: "Purine-to-pyrimidine bonding", level: "Additional HL" }, { id: "A1.2.13", title: "Structure of a nucleosome", level: "Additional HL" }, { id: "A1.2.14", title: "Hershey-Chase experiment", level: "Additional HL" }, { id: "A1.2.15", title: "Chargaff's data", level: "Additional HL" }] },
+          { id: "A2.1", title: "Origins of cells", theme: "Unity and Diversity", levelCategory: "Cells", guidingQuestions: ["What plausible hypothesis could account for the origin of life?", "What intermediate stages could there have been between non-living matter and the first living cells?"], subTopics: [{ id: "A2.1.1", title: "Conditions on early Earth", level: "Additional HL" }, { id: "A2.1.2", title: "Cells as smallest units of life", level: "Additional HL" }, { id: "A2.1.3", title: "Spontaneous origin of cells", level: "Additional HL" }, { id: "A2.1.4", title: "Origin of carbon compounds", level: "Additional HL" }, { id: "A2.1.5", title: "Spontaneous formation of vesicles", level: "Additional HL" }, { id: "A2.1.6", title: "RNA as first genetic material", level: "Additional HL" }, { id: "A2.1.7", title: "Last Universal Common Ancestor", level: "Additional HL" }, { id: "A2.1.8", title: "Dating early life", level: "Additional HL" }, { id: "A2.1.9", title: "Evolution of LUCA", level: "Additional HL" }] },
+          { id: "A2.2", title: "Cell structure", theme: "Unity and Diversity", levelCategory: "Cells", guidingQuestions: ["What are the features common to all cells and the features that differ?", "How is microscopy used to investigate cell structure?"], subTopics: [{ id: "A2.2.1", title: "Cells as basic structural unit", level: "SL" }, { id: "A2.2.2", title: "Microscopy skills", level: "SL" }, { id: "A2.2.3", title: "Developments in microscopy", level: "SL" }, { id: "A2.2.4", title: "Common structures", level: "SL" }, { id: "A2.2.5", title: "Prokaryote cell structure", level: "SL" }, { id: "A2.2.6", title: "Eukaryote cell structure", level: "SL" }, { id: "A2.2.7", title: "Processes of life", level: "SL" }, { id: "A2.2.8", title: "Eukaryotic differences", level: "SL" }, { id: "A2.2.9", title: "Atypical cell structure", level: "SL" }, { id: "A2.2.10", title: "Cell identification", level: "SL" }, { id: "A2.2.11", title: "Drawing and annotation", level: "SL" }, { id: "A2.2.12", title: "Endosymbiosis", level: "Additional HL" }, { id: "A2.2.13", title: "Cell differentiation", level: "Additional HL" }, { id: "A2.2.14", title: "Evolution of multicellularity", level: "Additional HL" }] },
+          { id: "A2.3", title: "Viruses", theme: "Unity and Diversity", levelCategory: "Cells", guidingQuestions: ["How can viruses exist with so few genes?", "In what ways do viruses vary?"], subTopics: [{ id: "A2.3.1", title: "Structural features", level: "Additional HL" }, { id: "A2.3.2", title: "Diversity of structure", level: "Additional HL" }, { id: "A2.3.3", title: "Lytic cycle", level: "Additional HL" }, { id: "A2.3.4", title: "Lysogenic cycle", level: "Additional HL" }, { id: "A2.3.5", title: "Origins of viruses", level: "Additional HL" }, { id: "A2.3.6", title: "Rapid evolution", level: "Additional HL" }] },
+          { id: "A3.1", title: "Diversity of organisms", theme: "Unity and Diversity", levelCategory: "Organisms", guidingQuestions: ["What is a species?", "What patterns are seen in the diversity of genomes within and between species?"], subTopics: [{ id: "A3.1.1", title: "Variation", level: "SL" }, { id: "A3.1.2", title: "Species definition (Morphological)", level: "SL" }, { id: "A3.1.3", title: "Binomial system", level: "SL" }, { id: "A3.1.4", title: "Biological species concept", level: "SL" }, { id: "A3.1.5", title: "Speciation difficulties", level: "SL" }, { id: "A3.1.6", title: "Chromosome numbers", level: "SL" }, { id: "A3.1.7", title: "Karyotyping", level: "SL" }, { id: "A3.1.8", title: "Genomes within species", level: "SL" }, { id: "A3.1.9", title: "Eukaryote genome diversity", level: "SL" }, { id: "A3.1.10", title: "Genome sizes", level: "SL" }, { id: "A3.1.11", title: "Whole genome sequencing", level: "SL" }, { id: "A3.1.12", title: "Exceptions to species concept", level: "Additional HL" }, { id: "A3.1.13", title: "Chromosome number", level: "Additional HL" }, { id: "A3.1.14", title: "Dichotomous keys", level: "Additional HL" }, { id: "A3.1.15", title: "Environmental DNA", level: "Additional HL" }] },
+          { id: "A3.2", title: "Classification and cladistics", theme: "Unity and Diversity", levelCategory: "Organisms", guidingQuestions: ["What tools are used to classify organisms into taxonomic groups?", "How do cladistic methods differ from traditional taxonomic methods?"], subTopics: [{ id: "A3.2.1", title: "Need for classification", level: "Additional HL" }, { id: "A3.2.2", title: "Traditional hierarchy difficulties", level: "Additional HL" }, { id: "A3.2.3", title: "Evolutionary relationships", level: "Additional HL" }, { id: "A3.2.4", title: "Clades", level: "Additional HL" }, { id: "A3.2.5", title: "Molecular clock", level: "Additional HL" }, { id: "A3.2.6", title: "Constructing cladograms", level: "Additional HL" }, { id: "A3.2.7", title: "Analysing cladograms", level: "Additional HL" }, { id: "A3.2.8", title: "Cladistics and classification", level: "Additional HL" }, { id: "A3.2.9", title: "Three domains", level: "Additional HL" }] },
+          { id: "A4.1", title: "Evolution and speciation", theme: "Unity and Diversity", levelCategory: "Ecosystems", guidingQuestions: ["What is the evidence for evolution?", "How do analogous and homologous structures exemplify commonality and diversity?"], subTopics: [{ id: "A4.1.1", title: "Evolution definition", level: "SL" }, { id: "A4.1.2", title: "Evidence from sequences", level: "SL" }, { id: "A4.1.3", title: "Selective breeding", level: "SL" }, { id: "A4.1.4", title: "Homologous structures", level: "SL" }, { id: "A4.1.5", title: "Convergent evolution", level: "SL" }, { id: "A4.1.6", title: "Speciation", level: "SL" }, { id: "A4.1.7", title: "Reproductive isolation", level: "SL" }, { id: "A4.1.8", title: "Sympatric vs Allopatric", level: "Additional HL" }, { id: "A4.1.9", title: "Adaptive radiation", level: "Additional HL" }, { id: "A4.1.10", title: "Hybridization barriers", level: "Additional HL" }, { id: "A4.1.11", title: "Abrupt speciation", level: "Additional HL" }] },
+          { id: "A4.2", title: "Conservation of biodiversity", theme: "Unity and Diversity", levelCategory: "Ecosystems", guidingQuestions: ["What factors are causing the sixth mass extinction of species?", "How can conservationists minimize the loss of biodiversity?"], subTopics: [{ id: "A4.2.1", title: "Biodiversity definition", level: "SL" }, { id: "A4.2.2", title: "Species comparisons", level: "SL" }, { id: "A4.2.3", title: "Anthropogenic extinction", level: "SL" }, { id: "A4.2.4", title: "Ecosystem loss", level: "SL" }, { id: "A4.2.5", title: "Biodiversity crisis evidence", level: "SL" }, { id: "A4.2.6", title: "Crisis causes", level: "SL" }, { id: "A4.2.7", title: "Conservation approaches", level: "SL" }, { id: "A4.2.8", title: "EDGE programme", level: "SL" }] },
+          { id: "B1.1", title: "Carbohydrates and lipids", theme: "Form and Function", levelCategory: "Molecules", guidingQuestions: ["In what ways do variations in form allow diversity of function in carbohydrates and lipids?", "How do carbohydrates and lipids compare as energy storage compounds?"], subTopics: [{ id: "B1.1.1", title: "Chemical properties of carbon", level: "SL"}, { id: "B1.1.2", title: "Production of macromolecules", level: "SL"}, { id: "B1.1.3", title: "Digestion of polymers", level: "SL"}, { id: "B1.1.4", title: "Monosaccharides", level: "SL"}, { id: "B1.1.5", title: "Polysaccharides", level: "SL"}, { id: "B1.1.6", title: "Cellulose structure", level: "SL"}, { id: "B1.1.7", title: "Glycoproteins", level: "SL"}, { id: "B1.1.8", title: "Lipids", level: "SL"}, { id: "B1.1.9", title: "Triglycerides and phospholipids", level: "SL"}, { id: "B1.1.10", title: "Fatty acids", level: "SL"}, { id: "B1.1.11", title: "Triglycerides in adipose tissue", level: "SL"}, { id: "B1.1.12", title: "Phospholipid bilayers", level: "SL"}, { id: "B1.1.13", title: "Steroids", level: "SL"} ] },
+          { id: "B1.2", title: "Proteins", theme: "Form and Function", levelCategory: "Molecules", guidingQuestions: ["What is the relationship between amino acid sequence and the diversity in form and function of proteins?", "How are protein molecules affected by their chemical and physical environments?"], subTopics: [{ id: "B1.2.1", title: "Amino acid structure", level: "SL"}, { id: "B1.2.2", title: "Peptide formation", level: "SL"}, { id: "B1.2.3", title: "Dietary requirements", level: "SL"}, { id: "B1.2.4", title: "Peptide chain variety", level: "SL"}, { id: "B1.2.5", title: "Denaturation", level: "SL"}, { id: "B1.2.6", title: "R-group diversity", level: "Additional HL"}, { id: "B1.2.7", title: "Primary structure impact", level: "Additional HL"}, { id: "B1.2.8", title: "Secondary structure", level: "Additional HL"}, { id: "B1.2.9", title: "Tertiary structure", level: "Additional HL"}, { id: "B1.2.10", title: "Polar/non-polar amino acids", level: "Additional HL"}, { id: "B1.2.11", title: "Quaternary structure", level: "Additional HL"}, { id: "B1.2.12", title: "Globular vs fibrous", level: "Additional HL"} ] },
+          { id: "B2.1", title: "Membranes and transport", theme: "Form and Function", levelCategory: "Cells", guidingQuestions: ["How do molecules of lipid and protein assemble into biological membranes?", "What determines whether a substance can pass through a biological membrane?"], subTopics: [{ id: "B2.1.1", title: "Lipid bilayers", level: "SL"}, { id: "B2.1.2", title: "Barriers", level: "SL"}, { id: "B2.1.3", title: "Simple diffusion", level: "SL"}, { id: "B2.1.4", title: "Membrane proteins", level: "SL"}, { id: "B2.1.5", title: "Osmosis", level: "SL"}, { id: "B2.1.6", title: "Facilitated diffusion", level: "SL"}, { id: "B2.1.7", title: "Active transport", level: "SL"}, { id: "B2.1.8", title: "Selectivity", level: "SL"}, { id: "B2.1.9", title: "Glycoproteins/Glycolipids", level: "SL"}, { id: "B2.1.10", title: "Fluid mosaic model", level: "SL"}, { id: "B2.1.11", title: "Fatty acid composition", level: "Additional HL"}, { id: "B2.1.12", title: "Cholesterol", level: "Additional HL"}, { id: "B2.1.13", title: "Vesicles", level: "Additional HL"}, { id: "B2.1.14", title: "Gated ion channels", level: "Additional HL"}, { id: "B2.1.15", title: "Sodium-potassium pumps", level: "Additional HL"}, { id: "B2.1.16", title: "Glucose cotransporters", level: "Additional HL"}, { id: "B2.1.17", title: "Cell adhesion", level: "Additional HL"} ] },
+          { id: "B2.2", title: "Organelles and compartmentalization", theme: "Form and Function", levelCategory: "Cells", guidingQuestions: ["How are organelles in cells adapted to their functions?", "What are the advantages of compartmentalization in cells?"], subTopics: [{ id: "B2.2.1", title: "Organelles", level: "SL"}, { id: "B2.2.2", title: "Nucleus separation", level: "SL"}, { id: "B2.2.3", title: "Cytoplasm compartmentalization", level: "SL"}, { id: "B2.2.4", title: "Mitochondrion adaptations", level: "Additional HL"}, { id: "B2.2.5", title: "Chloroplast adaptations", level: "Additional HL"}, { id: "B2.2.6", title: "Nuclear membrane", level: "Additional HL"}, { id: "B2.2.7", title: "Ribosomes and RER", level: "Additional HL"}, { id: "B2.2.8", title: "Golgi apparatus", level: "Additional HL"}, { id: "B2.2.9", title: "Vesicles", level: "Additional HL"} ] },
+          { id: "B2.3", title: "Cell specialization", theme: "Form and Function", levelCategory: "Cells", guidingQuestions: ["What are the roles of stem cells in multicellular organisms?", "How are differentiated cells adapted to their specialized functions?"], subTopics: [{ id: "B2.3.1", title: "Differentiation", level: "SL"}, { id: "B2.3.2", title: "Stem cell properties", level: "SL"}, { id: "B2.3.3", title: "Stem cell niches", level: "SL"}, { id: "B2.3.4", title: "Potency", level: "SL"}, { id: "B2.3.5", title: "Cell size", level: "SL"}, { id: "B2.3.6", title: "SA:V ratio", level: "SL"}, { id: "B2.3.7", title: "SA:V adaptations", level: "Additional HL"}, { id: "B2.3.8", title: "Pneumocytes", level: "Additional HL"}, { id: "B2.3.9", title: "Muscle cells", level: "Additional HL"}, { id: "B2.3.10", title: "Gametes", level: "Additional HL"} ] },
+          { id: "B3.1", title: "Gas exchange", theme: "Form and Function", levelCategory: "Organisms", guidingQuestions: ["How are multicellular organisms adapted to carry out gas exchange?", "What are the similarities and differences in gas exchange between a flowering plant and a mammal?"], subTopics: [{ id: "B3.1.1", title: "Gas exchange function", level: "SL"}, { id: "B3.1.2", title: "Surface properties", level: "SL"}, { id: "B3.1.3", title: "Concentration gradients", level: "SL"}, { id: "B3.1.4", title: "Mammalian lungs", level: "SL"}, { id: "B3.1.5", title: "Ventilation", level: "SL"}, { id: "B3.1.6", title: "Lung volumes", level: "SL"}, { id: "B3.1.7", title: "Leaf adaptations", level: "SL"}, { id: "B3.1.8", title: "Leaf tissue distribution", level: "SL"}, { id: "B3.1.9", title: "Transpiration", level: "SL"}, { id: "B3.1.10", title: "Stomatal density", level: "SL"}, { id: "B3.1.11", title: "Haemoglobin", level: "Additional HL"}, { id: "B3.1.12", title: "Bohr shift", level: "Additional HL"}, { id: "B3.1.13", title: "Dissociation curves", level: "Additional HL"} ] },
+          { id: "B3.2", title: "Transport", theme: "Form and Function", levelCategory: "Organisms", guidingQuestions: ["What adaptations facilitate transport of fluids in animals and plants?", "What are the differences and similarities between transport in animals and plants?"], subTopics: [{ id: "B3.2.1", title: "Capillary adaptations", level: "SL"}, { id: "B3.2.2", title: "Arteries and veins", level: "SL"}, { id: "B3.2.3", title: "Artery adaptations", level: "SL"}, { id: "B3.2.4", title: "Pulse rates", level: "SL"}, { id: "B3.2.5", title: "Vein adaptations", level: "SL"}, { id: "B3.2.6", title: "Coronary occlusion", level: "SL"}, { id: "B3.2.7", title: "Transpiration stream", level: "SL"}, { id: "B3.2.8", title: "Xylem adaptations", level: "SL"}, { id: "B3.2.9", title: "Stem tissue distribution", level: "SL"}, { id: "B3.2.10", title: "Root tissue distribution", level: "SL"}, { id: "B3.2.11", title: "Tissue fluid", level: "Additional HL"}, { id: "B3.2.12", title: "Substance exchange", level: "Additional HL"}, { id: "B3.2.13", title: "Lymph ducts", level: "Additional HL"}, { id: "B3.2.14", title: "Circulation systems", level: "Additional HL"}, { id: "B3.2.15", title: "Heart adaptations", level: "Additional HL"}, { id: "B3.2.16", title: "Cardiac cycle", level: "Additional HL"}, { id: "B3.2.17", title: "Root pressure", level: "Additional HL"}, { id: "B3.2.18", title: "Phloem adaptations", level: "Additional HL"} ] },
+          { id: "B3.3", title: "Muscle and motility", theme: "Form and Function", levelCategory: "Organisms", guidingQuestions: ["How do muscles contract and cause movement?", "What are the benefits to animals of having muscle tissue?"], subTopics: [{ id: "B3.3.1", title: "Movement adaptations", level: "Additional HL"}, { id: "B3.3.2", title: "Sliding filament model", level: "Additional HL"}, { id: "B3.3.3", title: "Relaxation", level: "Additional HL"}, { id: "B3.3.4", title: "Motor units", level: "Additional HL"}, { id: "B3.3.5", title: "Skeletons", level: "Additional HL"}, { id: "B3.3.6", title: "Synovial joints", level: "Additional HL"}, { id: "B3.3.7", title: "Range of motion", level: "Additional HL"}, { id: "B3.3.8", title: "Intercostal muscles", level: "Additional HL"}, { id: "B3.3.9", title: "Locomotion reasons", level: "Additional HL"}, { id: "B3.3.10", title: "Swimming adaptations", level: "Additional HL"} ] },
+          { id: "B4.1", title: "Adaptation to environment", theme: "Form and Function", levelCategory: "Ecosystems", guidingQuestions: ["How are the adaptations and habitats of species related?", "What causes the similarities between ecosystems within a terrestrial biome?"], subTopics: [{ id: "B4.1.1", title: "Habitat", level: "SL"}, { id: "B4.1.2", title: "Abiotic adaptations", level: "SL"}, { id: "B4.1.3", title: "Abiotic variables", level: "SL"}, { id: "B4.1.4", title: "Limiting factors", level: "SL"}, { id: "B4.1.5", title: "Coral reefs", level: "SL"}, { id: "B4.1.6", title: "Biome distribution", level: "SL"}, { id: "B4.1.7", title: "Biomes", level: "SL"}, { id: "B4.1.8", title: "Hot deserts/Rainforests", level: "SL"} ] },
+          { id: "B4.2", title: "Ecological niches", theme: "Form and Function", levelCategory: "Ecosystems", guidingQuestions: ["What are the advantages of specialized modes of nutrition to living organisms?", "How are the adaptations of a species related to its niche in an ecosystem?"], subTopics: [{ id: "B4.2.1", title: "Ecological niche", level: "SL"}, { id: "B4.2.2", title: "Respiration types", level: "SL"}, { id: "B4.2.3", title: "Photosynthesis", level: "SL"}, { id: "B4.2.4", title: "Holozoic nutrition", level: "SL"}, { id: "B4.2.5", title: "Mixotrophic nutrition", level: "SL"}, { id: "B4.2.6", title: "Saprotrophic nutrition", level: "SL"}, { id: "B4.2.7", title: "Archaea nutrition", level: "SL"}, { id: "B4.2.8", title: "Dentition and diet", level: "SL"}, { id: "B4.2.9", title: "Herbivory adaptations", level: "SL"}, { id: "B4.2.10", title: "Predation adaptations", level: "SL"}, { id: "B4.2.11", title: "Harvesting light", level: "SL"}, { id: "B4.2.12", title: "Niches", level: "SL"}, { id: "B4.2.13", title: "Competitive exclusion", level: "SL"} ] },
+          { id: "C1.1", title: "Enzymes and metabolism", theme: "Interaction and Interdependence", levelCategory: "Molecules", guidingQuestions: ["In what ways do enzymes interact with other molecules?", "What are the interdependent components of metabolism?"], subTopics: [{ id: "C1.1.1", title: "Enzymes as catalysts", level: "SL"}, { id: "C1.1.2", title: "Role of enzymes", level: "SL"}, { id: "C1.1.3", title: "Anabolic and catabolic reactions", level: "SL"}, { id: "C1.1.4", title: "Active site", level: "SL"}, { id: "C1.1.5", title: "Induced-fit binding", level: "SL"}, { id: "C1.1.6", title: "Molecular motion", level: "SL"}, { id: "C1.1.7", title: "Specificity and denaturation", level: "SL"}, { id: "C1.1.8", title: "Factors affecting rate", level: "SL"}, { id: "C1.1.9", title: "Measurements", level: "SL"}, { id: "C1.1.10", title: "Activation energy", level: "SL"}, { id: "C1.1.11", title: "Intracellular/Extracellular", level: "Additional HL"}, { id: "C1.1.12", title: "Heat generation", level: "Additional HL"}, { id: "C1.1.13", title: "Cyclical and linear pathways", level: "Additional HL"}, { id: "C1.1.14", title: "Allosteric sites", level: "Additional HL"}, { id: "C1.1.15", title: "Competitive inhibition", level: "Additional HL"}, { id: "C1.1.16", title: "Feedback inhibition", level: "Additional HL"}, { id: "C1.1.17", title: "Mechanism-based inhibition", level: "Additional HL"} ] },
+          { id: "C1.2", title: "Cell respiration", theme: "Interaction and Interdependence", levelCategory: "Molecules", guidingQuestions: ["What are the roles of hydrogen and oxygen in the release of energy in cells?", "How is energy distributed and used inside cells?"], subTopics: [{ id: "C1.2.1", title: "ATP", level: "SL"}, { id: "C1.2.2", title: "Life processes", level: "SL"}, { id: "C1.2.3", title: "Energy transfers", level: "SL"}, { id: "C1.2.4", title: "Cell respiration system", level: "SL"}, { id: "C1.2.5", title: "Aerobic vs Anaerobic", level: "SL"}, { id: "C1.2.6", title: "Variables affecting rate", level: "SL"}, { id: "C1.2.7", title: "Role of NAD", level: "Additional HL"}, { id: "C1.2.8", title: "Glycolysis", level: "Additional HL"}, { id: "C1.2.9", title: "Anaerobic respiration", level: "Additional HL"}, { id: "C1.2.10", title: "Yeast anaerobic respiration", level: "Additional HL"}, { id: "C1.2.11", title: "Link reaction", level: "Additional HL"}, { id: "C1.2.12", title: "Krebs cycle", level: "Additional HL"}, { id: "C1.2.13", title: "Electron transport chain", level: "Additional HL"}, { id: "C1.2.14", title: "Proton gradient", level: "Additional HL"}, { id: "C1.2.15", title: "Chemiosmosis", level: "Additional HL"}, { id: "C1.2.16", title: "Terminal electron acceptor", level: "Additional HL"}, { id: "C1.2.17", title: "Respiratory substrates", level: "Additional HL"} ] },
+          { id: "C1.3", title: "Photosynthesis", theme: "Interaction and Interdependence", levelCategory: "Molecules", guidingQuestions: ["How is energy from sunlight absorbed and used in photosynthesis?", "How do abiotic factors interact with photosynthesis?"], subTopics: [{ id: "C1.3.1", title: "Energy transformation", level: "SL"}, { id: "C1.3.2", title: "Conversion to glucose", level: "SL"}, { id: "C1.3.3", title: "Oxygen by-product", level: "SL"}, { id: "C1.3.4", title: "Chromatography", level: "SL"}, { id: "C1.3.5", title: "Absorption of light", level: "SL"}, { id: "C1.3.6", title: "Action spectra", level: "SL"}, { id: "C1.3.7", title: "Limiting factors", level: "SL"}, { id: "C1.3.8", title: "CO2 enrichment", level: "SL"}, { id: "C1.3.9", title: "Photosystems", level: "Additional HL"}, { id: "C1.3.10", title: "Pigment arrays", level: "Additional HL"}, { id: "C1.3.11", title: "Photolysis", level: "Additional HL"}, { id: "C1.3.12", title: "Chemiosmosis", level: "Additional HL"}, { id: "C1.3.13", title: "NADP reduction", level: "Additional HL"}, { id: "C1.3.14", title: "Thylakoids", level: "Additional HL"}, { id: "C1.3.15", title: "Carbon fixation", level: "Additional HL"}, { id: "C1.3.16", title: "Triose phosphate", level: "Additional HL"}, { id: "C1.3.17", title: "RuBP regeneration", level: "Additional HL"}, { id: "C1.3.18", title: "Carbohydrate synthesis", level: "Additional HL"}, { id: "C1.3.19", title: "Interdependence", level: "Additional HL"} ] },
+          { id: "C2.1", title: "Chemical signalling", theme: "Interaction and Interdependence", levelCategory: "Cells", guidingQuestions: ["How do cells distinguish between the many different signals that they receive?", "What interactions occur inside animal cells in response to chemical signals?"], subTopics: [{ id: "C2.1.1", title: "Receptors", level: "Additional HL"}, { id: "C2.1.2", title: "Quorum sensing", level: "Additional HL"}, { id: "C2.1.3", title: "Signalling categories", level: "Additional HL"}, { id: "C2.1.4", title: "Chemical diversity", level: "Additional HL"}, { id: "C2.1.5", title: "Localized vs distant", level: "Additional HL"}, { id: "C2.1.6", title: "Receptor location", level: "Additional HL"}, { id: "C2.1.7", title: "Signal transduction", level: "Additional HL"}, { id: "C2.1.8", title: "Transmembrane potentials", level: "Additional HL"}, { id: "C2.1.9", title: "G proteins", level: "Additional HL"}, { id: "C2.1.10", title: "Epinephrine mechanism", level: "Additional HL"}, { id: "C2.1.11", title: "Tyrosine kinase", level: "Additional HL"}, { id: "C2.1.12", title: "Intracellular receptors", level: "Additional HL"}, { id: "C2.1.13", title: "Oestradiol/Progesterone", level: "Additional HL"}, { id: "C2.1.14", title: "Feedback regulation", level: "Additional HL"} ] },
+          { id: "C2.2", title: "Neural signalling", theme: "Interaction and Interdependence", levelCategory: "Cells", guidingQuestions: ["How are electrical signals generated and moved within neurons?", "How can neurons interact with other cells?"], subTopics: [{ id: "C2.2.1", title: "Neurons", level: "SL"}, { id: "C2.2.2", title: "Resting potential", level: "SL"}, { id: "C2.2.3", title: "Nerve impulses", level: "SL"}, { id: "C2.2.4", title: "Speed variation", level: "SL"}, { id: "C2.2.5", title: "Synapses", level: "SL"}, { id: "C2.2.6", title: "Neurotransmitter release", level: "SL"}, { id: "C2.2.7", title: "Excitatory potentials", level: "SL"}, { id: "C2.2.8", title: "Depolarization/Repolarization", level: "Additional HL"}, { id: "C2.2.9", title: "Propagation", level: "Additional HL"}, { id: "C2.2.10", title: "Oscilloscope traces", level: "Additional HL"}, { id: "C2.2.11", title: "Saltatory conduction", level: "Additional HL"}, { id: "C2.2.12", title: "Exogenous chemicals", level: "Additional HL"}, { id: "C2.2.13", title: "Inhibitory neurotransmitters", level: "Additional HL"}, { id: "C2.2.14", title: "Summation", level: "Additional HL"}, { id: "C2.2.15", title: "Pain perception", level: "Additional HL"}, { id: "C2.2.16", title: "Consciousness", level: "Additional HL"} ] },
+          { id: "C3.1", title: "Integration of body systems", theme: "Interaction and Interdependence", levelCategory: "Organisms", guidingQuestions: ["What are the roles of nerves and hormones in integration of body systems?", "What are the roles of feedback mechanisms in regulation of body systems?"], subTopics: [{ id: "C3.1.1", title: "System integration", level: "SL"}, { id: "C3.1.2", title: "Hierarchy of subsystems", level: "SL"}, { id: "C3.1.3", title: "Signalling and transport", level: "SL"}, { id: "C3.1.4", title: "Brain", level: "SL"}, { id: "C3.1.5", title: "Spinal cord", level: "SL"}, { id: "C3.1.6", title: "Sensory input", level: "SL"}, { id: "C3.1.7", title: "Motor output", level: "SL"}, { id: "C3.1.8", title: "Nerves", level: "SL"}, { id: "C3.1.9", title: "Reflex arcs", level: "SL"}, { id: "C3.1.10", title: "Cerebellum", level: "SL"}, { id: "C3.1.11", title: "Circadian rhythms", level: "SL"}, { id: "C3.1.12", title: "Epinephrine", level: "SL"}, { id: "C3.1.13", title: "Endocrine control", level: "SL"}, { id: "C3.1.14", title: "Heart rate control", level: "SL"}, { id: "C3.1.15", title: "Ventilation control", level: "SL"}, { id: "C3.1.16", title: "Peristalsis control", level: "SL"}, { id: "C3.1.17", title: "Tropisms", level: "Additional HL"}, { id: "C3.1.18", title: "Phototropism", level: "Additional HL"}, { id: "C3.1.19", title: "Phytohormones", level: "Additional HL"}, { id: "C3.1.20", title: "Auxin efflux", level: "Additional HL"}, { id: "C3.1.21", title: "Auxin action", level: "Additional HL"}, { id: "C3.1.22", title: "Root/Shoot regulation", level: "Additional HL"}, { id: "C3.1.23", title: "Fruit ripening", level: "Additional HL"} ] },
+          { id: "C3.2", title: "Defence against disease", theme: "Interaction and Interdependence", levelCategory: "Organisms", guidingQuestions: ["How do body systems recognize pathogens and fight infections?", "What factors influence the incidence of disease in populations?"], subTopics: [{ id: "C3.2.1", title: "Pathogens", level: "SL"}, { id: "C3.2.2", title: "Primary defence", level: "SL"}, { id: "C3.2.3", title: "Blood clotting", level: "SL"}, { id: "C3.2.4", title: "Innate vs Adaptive", level: "SL"}, { id: "C3.2.5", title: "Phagocytes", level: "SL"}, { id: "C3.2.6", title: "Lymphocytes", level: "SL"}, { id: "C3.2.7", title: "Antigens", level: "SL"}, { id: "C3.2.8", title: "Activation", level: "SL"}, { id: "C3.2.9", title: "Clonal selection", level: "SL"}, { id: "C3.2.10", title: "Immunity", level: "SL"}, { id: "C3.2.11", title: "HIV transmission", level: "SL"}, { id: "C3.2.12", title: "AIDS", level: "SL"}, { id: "C3.2.13", title: "Antibiotics", level: "SL"}, { id: "C3.2.14", title: "Resistance", level: "SL"}, { id: "C3.2.15", title: "Zoonoses", level: "SL"}, { id: "C3.2.16", title: "Vaccines", level: "SL"}, { id: "C3.2.17", title: "Herd immunity", level: "SL"}, { id: "C3.2.18", title: "COVID-19 data", level: "SL"} ] },
+          { id: "C4.1", title: "Populations and communities", theme: "Interaction and Interdependence", levelCategory: "Ecosystems", guidingQuestions: ["How do interactions between organisms regulate sizes of populations in a community?", "What interactions within a community make its populations interdependent?"], subTopics: [{ id: "C4.1.1", title: "Populations", level: "SL"}, { id: "C4.1.2", title: "Random sampling", level: "SL"}, { id: "C4.1.3", title: "Quadrat sampling", level: "SL"}, { id: "C4.1.4", title: "Capture-mark-recapture", level: "SL"}, { id: "C4.1.5", title: "Carrying capacity", level: "SL"}, { id: "C4.1.6", title: "Density-dependent control", level: "SL"}, { id: "C4.1.7", title: "Growth curves", level: "SL"}, { id: "C4.1.8", title: "Sigmoid curve", level: "SL"}, { id: "C4.1.9", title: "Intraspecific relationships", level: "SL"}, { id: "C4.1.10", title: "Community", level: "SL"}, { id: "C4.1.11", title: "Interspecific relationships", level: "SL"}, { id: "C4.1.12", title: "Mutualism", level: "SL"}, { id: "C4.1.13", title: "Invasive species", level: "SL"}, { id: "C4.1.14", title: "Competition tests", level: "SL"}, { id: "C4.1.15", title: "Chi-squared test", level: "SL"}, { id: "C4.1.16", title: "Predator-prey", level: "SL"}, { id: "C4.1.17", title: "Control types", level: "SL"}, { id: "C4.1.18", title: "Allelopathy", level: "SL"} ] },
+          { id: "C4.2", title: "Transfers of energy and matter", theme: "Interaction and Interdependence", levelCategory: "Ecosystems", guidingQuestions: ["What is the reason matter can be recycled in ecosystems but energy cannot?", "How is the energy that is lost by each group of organisms in an ecosystem replaced?"], subTopics: [{ id: "C4.2.1", title: "Ecosystems", level: "SL"}, { id: "C4.2.2", title: "Sunlight", level: "SL"}, { id: "C4.2.3", title: "Chemical energy flow", level: "SL"}, { id: "C4.2.4", title: "Food chains/webs", level: "SL"}, { id: "C4.2.5", title: "Decomposers", level: "SL"}, { id: "C4.2.6", title: "Autotrophs", level: "SL"}, { id: "C4.2.7", title: "Chemoautotrophs", level: "SL"}, { id: "C4.2.8", title: "Heterotrophs", level: "SL"}, { id: "C4.2.9", title: "Energy release", level: "SL"}, { id: "C4.2.10", title: "Trophic levels", level: "SL"}, { id: "C4.2.11", title: "Energy pyramids", level: "SL"}, { id: "C4.2.12", title: "Energy reduction", level: "SL"}, { id: "C4.2.13", title: "Heat loss", level: "SL"}, { id: "C4.2.14", title: "Trophic level restriction", level: "SL"}, { id: "C4.2.15", title: "Primary production", level: "SL"}, { id: "C4.2.16", title: "Secondary production", level: "SL"}, { id: "C4.2.17", title: "Carbon cycle", level: "SL"}, { id: "C4.2.18", title: "Carbon sinks/sources", level: "SL"}, { id: "C4.2.19", title: "Combustion", level: "SL"}, { id: "C4.2.20", title: "Keeling Curve", level: "SL"}, { id: "C4.2.21", title: "Interaction", level: "SL"}, { id: "C4.2.22", title: "Recycling", level: "SL"} ] },
+          { id: "D1.1", title: "DNA replication", theme: "Continuity and Change", levelCategory: "Molecules", guidingQuestions: ["How is new DNA produced?", "How has knowledge of DNA replication enabled applications in biotechnology?"], subTopics: [{ id: "D1.1.1", title: "Replication copies", level: "SL" }, { id: "D1.1.2", title: "Semi-conservative nature", level: "SL" }, { id: "D1.1.3", title: "Helicase and Polymerase", level: "SL" }, { id: "D1.1.4", title: "PCR and Gel Electrophoresis", level: "SL" }, { id: "D1.1.5", title: "Applications", level: "SL" }, { id: "D1.1.6", title: "Directionality", level: "Additional HL" }, { id: "D1.1.7", title: "Leading/Lagging strands", level: "Additional HL" }, { id: "D1.1.8", title: "Proteins involved", level: "Additional HL" }, { id: "D1.1.9", title: "DNA proofreading", level: "Additional HL" }] },
+          { id: "D1.2", title: "Protein synthesis", theme: "Continuity and Change", levelCategory: "Molecules", guidingQuestions: ["How does a cell produce a sequence of amino acids from a sequence of DNA bases?", "How is the reliability of protein synthesis ensured?"], subTopics: [{ id: "D1.2.1", title: "Transcription", level: "SL" }, { id: "D1.2.2", title: "Hydrogen bonding role", level: "SL" }, { id: "D1.2.3", title: "Stability", level: "SL" }, { id: "D1.2.4", title: "Gene expression", level: "SL" }, { id: "D1.2.5", title: "Translation", level: "SL" }, { id: "D1.2.6", title: "Roles of components", level: "SL" }, { id: "D1.2.7", title: "Codons/Anticodons", level: "SL" }, { id: "D1.2.8", title: "Genetic code features", level: "SL" }, { id: "D1.2.9", title: "Code table usage", level: "SL" }, { id: "D1.2.10", title: "Stepwise movement", level: "SL" }, { id: "D1.2.11", title: "Mutations", level: "SL" }, { id: "D1.2.12", title: "Directionality", level: "Additional HL" }, { id: "D1.2.13", title: "Initiation", level: "Additional HL" }, { id: "D1.2.14", title: "Non-coding sequences", level: "Additional HL" }, { id: "D1.2.15", title: "Post-transcriptional mod", level: "Additional HL" }, { id: "D1.2.16", title: "Alternative splicing", level: "Additional HL" }, { id: "D1.2.17", title: "Translation initiation", level: "Additional HL" }, { id: "D1.2.18", title: "Modification", level: "Additional HL" }, { id: "D1.2.19", title: "Recycling", level: "Additional HL" }] },
+          { id: "D1.3", title: "Mutation and gene editing", theme: "Continuity and Change", levelCategory: "Molecules", guidingQuestions: ["How do gene mutations occur?", "What are the consequences of gene mutation?"], subTopics: [{ id: "D1.3.1", title: "Structural changes", level: "SL" }, { id: "D1.3.2", title: "Substitutions", level: "SL" }, { id: "D1.3.3", title: "Insertions/Deletions", level: "SL" }, { id: "D1.3.4", title: "Causes", level: "SL" }, { id: "D1.3.5", title: "Randomness", level: "SL" }, { id: "D1.3.6", title: "Consequences", level: "SL" }, { id: "D1.3.7", title: "Variation source", level: "SL" }, { id: "D1.3.8", title: "Gene knockout", level: "Additional HL" }, { id: "D1.3.9", title: "CRISPR/Cas9", level: "Additional HL" }, { id: "D1.3.10", title: "Conserved sequences", level: "Additional HL" }, { id: "D1.3.11", title: "External factors", level: "Additional HL" }] },
+          { id: "D2.1", title: "Cell and nuclear division", theme: "Continuity and Change", levelCategory: "Cells", guidingQuestions: ["How can large numbers of genetically identical cells be produced?", "How do eukaryotes produce genetically varied cells that can develop into gametes?"], subTopics: [{ id: "D2.1.1", title: "Generation of new cells", level: "SL" }, { id: "D2.1.2", title: "Cytokinesis", level: "SL" }, { id: "D2.1.3", title: "Equal/Unequal cytokinesis", level: "SL" }, { id: "D2.1.4", title: "Mitosis vs Meiosis", level: "SL" }, { id: "D2.1.5", title: "Replication prerequisite", level: "SL" }, { id: "D2.1.6", title: "Condensation/Movement", level: "SL" }, { id: "D2.1.7", title: "Mitosis phases", level: "SL" }, { id: "D2.1.8", title: "Phase identification", level: "SL" }, { id: "D2.1.9", title: "Meiosis reduction", level: "SL" }, { id: "D2.1.10", title: "Non-disjunction", level: "SL" }, { id: "D2.1.11", title: "Variation source", level: "SL" }, { id: "D2.1.12", title: "Cell proliferation", level: "Additional HL" }, { id: "D2.1.13", title: "Cell cycle phases", level: "Additional HL" }, { id: "D2.1.14", title: "Cell growth", level: "Additional HL" }, { id: "D2.1.15", title: "Cyclins", level: "Additional HL" }, { id: "D2.1.16", title: "Mutations and cancer", level: "Additional HL" }, { id: "D2.1.17", title: "Tumours", level: "Additional HL" }] },
+          { id: "D2.2", title: "Gene expression", theme: "Continuity and Change", levelCategory: "Cells", guidingQuestions: ["How is gene expression changed in a cell?", "How can patterns of gene expression be conserved through inheritance?"], subTopics: [{ id: "D2.2.1", title: "Mechanism", level: "Additional HL" }, { id: "D2.2.2", title: "Transcription regulation", level: "Additional HL" }, { id: "D2.2.3", title: "mRNA degradation", level: "Additional HL" }, { id: "D2.2.4", title: "Epigenesis", level: "Additional HL" }, { id: "D2.2.5", title: "Genomic differences", level: "Additional HL" }, { id: "D2.2.6", title: "Methylation", level: "Additional HL" }, { id: "D2.2.7", title: "Epigenetic inheritance", level: "Additional HL" }, { id: "D2.2.8", title: "Environmental effects", level: "Additional HL" }, { id: "D2.2.9", title: "Tag removal", level: "Additional HL" }, { id: "D2.2.10", title: "Twin studies", level: "Additional HL" }, { id: "D2.2.11", title: "External factors", level: "Additional HL" }] },
+          { id: "D2.3", title: "Water potential", theme: "Continuity and Change", levelCategory: "Cells", guidingQuestions: ["What factors affect the movement of water into or out of cells?", "How do plant and animal cells differ in their regulation of water movement?"], subTopics: [{ id: "D2.3.1", title: "Solvation", level: "SL" }, { id: "D2.3.2", title: "Water movement", level: "SL" }, { id: "D2.3.3", title: "Osmosis", level: "SL" }, { id: "D2.3.4", title: "Plant tissue changes", level: "SL" }, { id: "D2.3.5", title: "Cells without walls", level: "SL" }, { id: "D2.3.6", title: "Cells with walls", level: "SL" }, { id: "D2.3.7", title: "Medical applications", level: "SL" }, { id: "D2.3.8", title: "Water potential definition", level: "Additional HL" }, { id: "D2.3.9", title: "Movement direction", level: "Additional HL" }, { id: "D2.3.10", title: "Solute/Pressure potential", level: "Additional HL" }, { id: "D2.3.11", title: "Plant tissue explanation", level: "Additional HL" }] },
+          { id: "D3.1", title: "Reproduction", theme: "Continuity and Change", levelCategory: "Organisms", guidingQuestions: ["How does asexual or sexual reproduction exemplify themes of change or continuity?", "What changes within organisms are required for reproduction?"], subTopics: [{ id: "D3.1.1", title: "Sexual vs Asexual", level: "SL" }, { id: "D3.1.2", title: "Meiosis/Fusion role", level: "SL" }, { id: "D3.1.3", title: "Male vs Female", level: "SL" }, { id: "D3.1.4", title: "Human anatomy", level: "SL" }, { id: "D3.1.5", title: "Menstrual cycle", level: "SL" }, { id: "D3.1.6", title: "Fertilization", level: "SL" }, { id: "D3.1.7", title: "IVF", level: "SL" }, { id: "D3.1.8", title: "Flowering plants", level: "SL" }, { id: "D3.1.9", title: "Flower features", level: "SL" }, { id: "D3.1.10", title: "Cross-pollination", level: "SL" }, { id: "D3.1.11", title: "Self-incompatibility", level: "SL" }, { id: "D3.1.12", title: "Seed dispersal", level: "SL" }, { id: "D3.1.13", title: "Puberty control", level: "Additional HL" }, { id: "D3.1.14", title: "Gametogenesis", level: "Additional HL" }, { id: "D3.1.15", title: "Polyspermy prevention", level: "Additional HL" }, { id: "D3.1.16", title: "Implantation", level: "Additional HL" }, { id: "D3.1.17", title: "Pregnancy testing", level: "Additional HL" }, { id: "D3.1.18", title: "Placenta", level: "Additional HL" }, { id: "D3.1.19", title: "Birth control", level: "Additional HL" }, { id: "D3.1.20", title: "HRT risks", level: "Additional HL" }] },
+          { id: "D3.2", title: "Inheritance", theme: "Continuity and Change", levelCategory: "Organisms", guidingQuestions: ["What patterns of inheritance exist in plants and animals?", "What is the molecular basis of inheritance patterns?"], subTopics: [{ id: "D3.2.1", title: "Gametes/Zygotes", level: "SL" }, { id: "D3.2.2", title: "Genetic crosses", level: "SL" }, { id: "D3.2.3", title: "Genotype", level: "SL" }, { id: "D3.2.4", title: "Phenotype", level: "SL" }, { id: "D3.2.5", title: "Dominant/Recessive", level: "SL" }, { id: "D3.2.6", title: "Phenotypic plasticity", level: "SL" }, { id: "D3.2.7", title: "PKU", level: "SL" }, { id: "D3.2.8", title: "Multiple alleles/SNPs", level: "SL" }, { id: "D3.2.9", title: "ABO blood groups", level: "SL" }, { id: "D3.2.10", title: "Incomplete/Codominance", level: "SL" }, { id: "D3.2.11", title: "Sex determination", level: "SL" }, { id: "D3.2.12", title: "Haemophilia", level: "SL" }, { id: "D3.2.13", title: "Pedigree charts", level: "SL" }, { id: "D3.2.14", title: "Continuous variation", level: "SL" }, { id: "D3.2.15", title: "Box-and-whisker", level: "SL" }, { id: "D3.2.16", title: "Segregation/Indep Assortment", level: "Additional HL" }, { id: "D3.2.17", title: "Dihybrid crosses", level: "Additional HL" }, { id: "D3.2.18", title: "Gene loci", level: "Additional HL" }, { id: "D3.2.19", title: "Linkage", level: "Additional HL" }, { id: "D3.2.20", title: "Recombinants", level: "Additional HL" }, { id: "D3.2.21", title: "Chi-squared test", level: "Additional HL" }] },
+          { id: "D3.3", title: "Homeostasis", theme: "Continuity and Change", levelCategory: "Organisms", guidingQuestions: ["How are constant internal conditions maintained in humans?", "What are the benefits to organisms of maintaining constant internal conditions?"], subTopics: [{ id: "D3.3.1", title: "Homeostasis definition", level: "SL" }, { id: "D3.3.2", title: "Negative feedback", level: "SL" }, { id: "D3.3.3", title: "Blood glucose", level: "SL" }, { id: "D3.3.4", title: "Diabetes", level: "SL" }, { id: "D3.3.5", title: "Thermoregulation feedback", level: "SL" }, { id: "D3.3.6", title: "Thermoregulation mechanisms", level: "SL" }, { id: "D3.3.7", title: "Kidney role", level: "Additional HL" }, { id: "D3.3.8", title: "Excretion parts", level: "Additional HL" }, { id: "D3.3.9", title: "Loop of Henle", level: "Additional HL" }, { id: "D3.3.10", title: "Osmoregulation", level: "Additional HL" }, { id: "D3.3.11", title: "Blood supply changes", level: "Additional HL" }] },
+          { id: "D4.1", title: "Natural selection", theme: "Continuity and Change", levelCategory: "Ecosystems", guidingQuestions: ["What processes can cause changes in allele frequencies within a population?", "What is the role of reproduction in the process of natural selection?"], subTopics: [{ id: "D4.1.1", title: "Mechanism", level: "SL" }, { id: "D4.1.2", title: "Variation generation", level: "SL" }, { id: "D4.1.3", title: "Overproduction", level: "SL" }, { id: "D4.1.4", title: "Abiotic factors", level: "SL" }, { id: "D4.1.5", title: "Fitness differences", level: "SL" }, { id: "D4.1.6", title: "Heritability", level: "SL" }, { id: "D4.1.7", title: "Sexual selection", level: "SL" }, { id: "D4.1.8", title: "Modelling", level: "SL" }, { id: "D4.1.9", title: "Gene pool", level: "Additional HL" }, { id: "D4.1.10", title: "Allele frequencies", level: "Additional HL" }, { id: "D4.1.11", title: "Frequency changes", level: "Additional HL" }, { id: "D4.1.12", title: "Selection types", level: "Additional HL" }, { id: "D4.1.13", title: "Hardy-Weinberg", level: "Additional HL" }, { id: "D4.1.14", title: "Equilibrium conditions", level: "Additional HL" }, { id: "D4.1.15", title: "Artificial selection", level: "Additional HL" }] },
+          { id: "D4.2", title: "Stability and change", theme: "Continuity and Change", levelCategory: "Ecosystems", guidingQuestions: ["What features of ecosystems allow stability over unlimited time periods?", "What changes caused by humans threaten the stability of ecosystems?"], subTopics: [{ id: "D4.2.1", title: "Stability property", level: "SL" }, { id: "D4.2.2", title: "Requirements", level: "SL" }, { id: "D4.2.3", title: "Tipping points", level: "SL" }, { id: "D4.2.4", title: "Mesocosms", level: "SL" }, { id: "D4.2.5", title: "Keystone species", level: "SL" }, { id: "D4.2.6", title: "Sustainability", level: "SL" }, { id: "D4.2.7", title: "Agriculture factors", level: "SL" }, { id: "D4.2.8", title: "Eutrophication", level: "SL" }, { id: "D4.2.9", title: "Biomagnification", level: "SL" }, { id: "D4.2.10", title: "Plastics", level: "SL" }, { id: "D4.2.11", title: "Rewilding", level: "SL" }, { id: "D4.2.12", title: "Ecological succession", level: "Additional HL" }, { id: "D4.2.13", title: "Primary succession", level: "Additional HL" }, { id: "D4.2.14", title: "Cyclical succession", level: "Additional HL" }, { id: "D4.2.15", title: "Climax communities", level: "Additional HL" }] },
+          { id: "D4.3", title: "Climate change", theme: "Continuity and Change", levelCategory: "Ecosystems", guidingQuestions: ["What are the drivers of climate change?", "What are the impacts of climate change on ecosystems?"], subTopics: [{ id: "D4.3.1", title: "Anthropogenic causes", level: "SL" }, { id: "D4.3.2", title: "Positive feedback", level: "SL" }, { id: "D4.3.3", title: "Boreal forests", level: "SL" }, { id: "D4.3.4", title: "Polar habitat change", level: "SL" }, { id: "D4.3.5", title: "Ocean currents", level: "SL" }, { id: "D4.3.6", title: "Range shifts", level: "SL" }, { id: "D4.3.7", title: "Coral reefs", level: "SL" }, { id: "D4.3.8", title: "Carbon sequestration", level: "SL" }, { id: "D4.3.9", title: "Phenology", level: "Additional HL" }, { id: "D4.3.10", title: "Synchrony disruption", level: "Additional HL" }, { id: "D4.3.11", title: "Insect life cycles", level: "Additional HL" }, { id: "D4.3.12", title: "Evolution consequence", level: "Additional HL" }] }
+        ];
+
+        const THEMES = Array.from(new Set(SYLLABUS_DATA.map(t => t.theme)));
+
+        /**
+         * ------------------------------------------------------------------
+         * 3. CONTEXT (PlannerProvider) - AUTO-SAVE + ROBUST MANUAL IMPORT
+         * ------------------------------------------------------------------
+         */
+        
+        const STORAGE_KEY = 'ib-bio-planner-storage';
+        
+        const PlannerContext = createContext(undefined);
+
+        const PlannerProvider = ({ children }) => {
+          
+          // --- 1. STATE INITIALIZATION WITH LAZY LOADING ---
+          // Initialize state directly from localStorage if available
+          const [plannerData, setPlannerData] = useState(() => {
+              const saved = localStorage.getItem(STORAGE_KEY);
+              if (saved) {
+                  try {
+                      const parsed = JSON.parse(saved);
+                      return parsed.planner || { selectedTopicIds: [], resources: {} };
+                  } catch (e) { console.error("Parse Error", e); }
+              }
+              return { selectedTopicIds: [], resources: {} };
+          });
+
+          const [completedTopics, setCompletedTopics] = useState(() => {
+              const saved = localStorage.getItem(STORAGE_KEY);
+              if (saved) {
+                  try {
+                      const parsed = JSON.parse(saved);
+                      return parsed.tracker || [];
+                  } catch (e) { }
+              }
+              return [];
+          });
+
+          const [schedule, setSchedule] = useState(() => {
+              const saved = localStorage.getItem(STORAGE_KEY);
+              if (saved) {
+                  try {
+                      const parsed = JSON.parse(saved);
+                      return parsed.calendar || {};
+                  } catch (e) { }
+              }
+              return {};
+          });
+          
+          // --- 2. AUTO-SAVE EFFECT ---
+          // This ensures that every change to state is immediately written to localStorage
+          useEffect(() => {
+              const dataToSave = {
+                  planner: plannerData,
+                  tracker: completedTopics,
+                  calendar: schedule,
+                  timestamp: new Date().toISOString()
+              };
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(dataToSave));
+          }, [plannerData, completedTopics, schedule]);
+
+          
+          // --- 3. FILE IMPORT / EXPORT LOGIC ---
+          
+          const exportBackup = () => {
+              const data = {
+                  version: 5,
+                  timestamp: new Date().toISOString(),
+                  planner: plannerData,
+                  tracker: completedTopics,
+                  calendar: schedule
+              };
+              const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = `BioPlanner_Backup_${new Date().toISOString().slice(0,10)}.json`;
+              document.body.appendChild(a);
+              a.click();
+              document.body.removeChild(a);
+              URL.revokeObjectURL(url);
+          };
+
+          const importBackup = (file) => {
+              const reader = new FileReader();
+              reader.onload = (e) => {
+                  try {
+                      const content = e.target.result;
+                      if (!content) return;
+                      const data = JSON.parse(content);
+                      
+                      // Normalize Data Structure
+                      let newPlanner = { selectedTopicIds: [], resources: {} };
+                      let newTracker = [];
+                      let newSchedule = {};
+
+                      if (data.planner) {
+                          // Version 2/3/4 structure
+                          newPlanner = data.planner;
+                          newTracker = data.tracker || [];
+                          newSchedule = data.calendar || {};
+                      } else if (data.selectedTopicIds) {
+                          // Version 1 / Flat structure
+                          newPlanner = { 
+                              selectedTopicIds: data.selectedTopicIds || [], 
+                              resources: data.resources || {} 
+                          };
+                          newTracker = data.completedTopics || [];
+                          newSchedule = data.schedule || {};
+                      }
+
+                      if (confirm("Load this file? The page will reload to apply changes.")) {
+                          // DIRECT WRITE TO STORAGE AND RELOAD
+                          // This guarantees the new state is picked up
+                          const consolidatedData = {
+                              planner: newPlanner,
+                              tracker: newTracker,
+                              calendar: newSchedule,
+                              timestamp: new Date().toISOString()
+                          };
+                          
+                          localStorage.setItem(STORAGE_KEY, JSON.stringify(consolidatedData));
+                          window.location.reload();
+                      }
+                  } catch (err) {
+                      alert("Error loading file. " + err.message);
+                  }
+              };
+              reader.readAsText(file);
+          };
+
+          const resetAllData = () => {
+              if(!confirm("Clear all data? This will wipe your progress.")) return;
+              localStorage.removeItem(STORAGE_KEY);
+              window.location.reload();
+          };
+
+          // --- 4. LOGIC HANDLERS ---
+
+          const updatePlanner = (fn) => setPlannerData(prev => fn(prev));
+
+          const addTopic = (topicId) => {
+            updatePlanner(prev => {
+                if (prev.selectedTopicIds.includes(topicId)) return prev;
+                return { ...prev, selectedTopicIds: [...prev.selectedTopicIds, topicId] };
+            });
+            setCompletedTopics(prev => prev.includes(topicId) ? prev : [...prev, topicId]);
+          };
+
+          const removeTopic = (topicId) => {
+            updatePlanner(prev => ({ ...prev, selectedTopicIds: prev.selectedTopicIds.filter(id => id !== topicId) }));
+            setCompletedTopics(prev => prev.filter(id => id !== topicId));
+          };
+
+          const reorderTopics = (newOrder) => updatePlanner(prev => ({ ...prev, selectedTopicIds: newOrder }));
+
+          const addResource = (topicId, resource) => {
+            updatePlanner(prev => ({ ...prev, resources: { ...prev.resources, [topicId]: [...(prev.resources[topicId] || []), resource] } }));
+          };
+
+          const removeResource = (topicId, resourceId) => {
+            updatePlanner(prev => ({ ...prev, resources: { ...prev.resources, [topicId]: prev.resources[topicId]?.filter(r => r.id !== resourceId) || [] } }));
+          };
+
+          const updateSchedule = (topicId, start, end) => setSchedule(prev => ({ ...prev, [topicId]: { startDate: start, endDate: end } }));
+
+          const toggleTopicCompletion = (topicId) => {
+            setCompletedTopics(prev => prev.includes(topicId) ? prev.filter(id => id !== topicId) : [...prev, topicId]);
+          };
+
+          return (
+            <PlannerContext.Provider value={{
+              allTopics: SYLLABUS_DATA,
+              selectedTopicIds: plannerData.selectedTopicIds,
+              resources: plannerData.resources,
+              schedule,
+              completedTopics,
+              addTopic, removeTopic, reorderTopics, addResource, removeResource, updateSchedule, toggleTopicCompletion,
+              resetAllData, exportBackup, importBackup
+            }}>
+              {children}
+            </PlannerContext.Provider>
+          );
+        };
+
+        const usePlanner = () => {
+          const context = useContext(PlannerContext);
+          if (!context) throw new Error("usePlanner must be used within PlannerProvider");
+          return context;
+        };
+
+        /**
+         * ------------------------------------------------------------------
+         * 4. COMPONENTS
+         * ------------------------------------------------------------------
+         */
+
+        const TopicCatalog = () => {
+          const { allTopics, selectedTopicIds, addTopic } = usePlanner();
+          const [filterTheme, setFilterTheme] = useState('All');
+          const [searchTerm, setSearchTerm] = useState('');
+
+          const filteredTopics = allTopics.filter(topic => {
+            const matchesTheme = filterTheme === 'All' || topic.theme === filterTheme;
+            const matchesSearch = topic.title.toLowerCase().includes(searchTerm.toLowerCase()) || 
+                                  topic.id.toLowerCase().includes(searchTerm.toLowerCase());
+            return matchesTheme && matchesSearch;
+          });
+
+          return (
+            <div className="bg-white rounded-lg shadow h-full flex flex-col overflow-hidden">
+              <div className="p-4 border-b flex-none bg-white z-10">
+                <h2 className="text-lg font-bold mb-4 text-slate-800">Syllabus Catalog</h2>
+                <input 
+                  type="text" 
+                  placeholder="Search topics (e.g. DNA, D1.1)"
+                  className="w-full p-2 mb-3 border border-slate-300 rounded text-sm focus:ring-2 focus:ring-blue-500 outline-none bg-white text-black"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                />
+                <select 
+                  className="w-full p-2 border border-slate-300 rounded text-sm focus:ring-2 focus:ring-blue-500 outline-none bg-white text-black"
+                  value={filterTheme}
+                  onChange={(e) => setFilterTheme(e.target.value)}
+                >
+                  <option value="All">All Themes</option>
+                  {THEMES.map(theme => (
+                    <option key={theme} value={theme}>{theme}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex-1 overflow-y-auto p-4 space-y-3">
+                {filteredTopics.map(topic => {
+                  const isSelected = selectedTopicIds.includes(topic.id);
+                  return (
+                    <div 
+                      key={topic.id} 
+                      className={`p-3 border rounded-lg transition-colors ${
+                        isSelected ? 'bg-blue-50 border-blue-200' : 'hover:bg-slate-50 border-slate-200'
+                      }`}
+                    >
+                      <div className="flex justify-between items-start">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-xs font-bold text-slate-500 bg-slate-200 px-1 rounded">{topic.id}</span>
+                            <h3 className="text-sm font-semibold text-slate-800 leading-tight">{topic.title}</h3>
+                          </div>
+                          <p className="text-xs text-slate-500 mt-1">{topic.theme} • {topic.levelCategory}</p>
+                        </div>
+                        <button
+                          onClick={() => addTopic(topic.id)}
+                          disabled={isSelected}
+                          className={`ml-2 p-1 rounded transition-colors ${
+                            isSelected ? 'text-green-600' : 'text-blue-600 hover:bg-blue-100'
+                          }`}
+                        >
+                          {isSelected ? <CheckCircle size={20} /> : <PlusCircle size={20} />}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        };
+
+        const LessonPlan = () => {
+          const { selectedTopicIds, allTopics, removeTopic, reorderTopics, resources, addResource, removeResource } = usePlanner();
+          const [isModalOpen, setIsModalOpen] = useState(false);
+          const [activeTopicId, setActiveTopicId] = useState(null);
+          const [resType, setResType] = useState('link');
+          const [resTitle, setResTitle] = useState('');
+          const [resUrl, setResUrl] = useState('');
+
+          const selectedTopics = selectedTopicIds.map(id => allTopics.find(t => t.id === id)).filter(t => !!t);
+
+          const moveTopic = (index, direction) => {
+            const newOrder = [...selectedTopicIds];
+            const swapIndex = direction === 'up' ? index - 1 : index + 1;
+            if (swapIndex >= 0 && swapIndex < newOrder.length) {
+              [newOrder[index], newOrder[swapIndex]] = [newOrder[swapIndex], newOrder[index]];
+              reorderTopics(newOrder);
+            }
+          };
+
+          const handleOpenAddResource = (topicId) => {
+            setActiveTopicId(topicId); setResType('link'); setResTitle(''); setResUrl(''); setIsModalOpen(true);
+          };
+
+          const handleSaveResource = () => {
+            if (activeTopicId && resTitle) {
+              addResource(activeTopicId, { id: Math.random().toString(36).substr(2, 9), type: resType, title: resTitle, url: resUrl || undefined });
+              setIsModalOpen(false);
+            }
+          };
+
+          if (selectedTopics.length === 0) return (<div className="h-full flex items-center justify-center bg-slate-50 rounded-lg border-2 border-dashed border-slate-300 text-slate-400">Start by adding topics.</div>);
+
+          return (
+            <>
+              <div className="h-full overflow-y-auto space-y-4 pr-2 pb-10">
+                {selectedTopics.map((topic, index) => (
+                  <div key={topic.id} className="bg-white border rounded-lg shadow-sm p-5 relative group">
+                    <div className="flex justify-between items-start mb-3">
+                      <div className="flex items-center gap-3">
+                         <div className="flex flex-col items-center gap-1 mr-2 text-slate-400">
+                            <button onClick={() => moveTopic(index, 'up')} disabled={index === 0} className="hover:text-blue-600 disabled:opacity-30"><ChevronUp size={16} /></button>
+                            <span className="text-xs font-mono">{index + 1}</span>
+                            <button onClick={() => moveTopic(index, 'down')} disabled={index === selectedTopics.length - 1} className="hover:text-blue-600 disabled:opacity-30"><ChevronDown size={16} /></button>
+                         </div>
+                         <div>
+                            <h3 className="text-lg font-bold text-slate-800">{topic.id}: {topic.title}</h3>
+                            <p className="text-sm text-slate-500">{topic.theme} &middot; {topic.subTopics.length} Sub-topics</p>
+                         </div>
+                      </div>
+                      <button onClick={() => removeTopic(topic.id)} className="text-slate-400 hover:text-red-500 transition-colors"><Trash2 size={18} /></button>
+                    </div>
+                    
+                    <div className="ml-10 mb-4 bg-white border border-slate-200 shadow-sm p-4 rounded-lg text-sm text-black space-y-4">
+                       <div>
+                          <p className="font-bold text-xs text-slate-900 uppercase mb-2 flex items-center gap-1 border-b border-slate-100 pb-1"><BookOpen size={12} /> Syllabus Content</p>
+                          <ul className="list-disc pl-4 space-y-1">
+                              {topic.subTopics.map(sub => (<li key={sub.id}><span className="font-bold">{sub.id}</span> {sub.title} {sub.level === 'Additional HL' && <span className="text-purple-700 text-xs ml-2 font-bold">[AHL]</span>}</li>))}
+                          </ul>
+                       </div>
+                       {topic.guidingQuestions && topic.guidingQuestions.length > 0 && (
+                         <div className="pt-2">
+                           <p className="font-bold text-xs text-slate-900 uppercase mb-2 flex items-center gap-1 border-b border-slate-100 pb-1"><Lightbulb size={12} /> Guiding Questions</p>
+                           <ul className="list-disc pl-4 space-y-1 italic text-slate-800">{topic.guidingQuestions.map((q, i) => <li key={i}>{q}</li>)}</ul>
+                         </div>
+                       )}
+                    </div>
+
+                    <div className="ml-10">
+                      <div className="flex items-center justify-between mb-2">
+                         <h4 className="text-sm font-bold text-slate-700">Resources & Activities</h4>
+                         <button onClick={() => handleOpenAddResource(topic.id)} className="text-xs bg-blue-50 text-blue-600 px-2 py-1 rounded hover:bg-blue-100 font-medium">+ Add Resource</button>
+                      </div>
+                      <div className="space-y-2">
+                         {(resources[topic.id] || []).map(res => (
+                           <div key={res.id} className="flex items-center justify-between bg-white border border-slate-200 p-2 rounded text-sm hover:border-blue-300 transition-colors">
+                              <div className="flex items-center gap-2 overflow-hidden">
+                                 {res.type === 'link' && <LinkIcon size={14} className="text-blue-500" />}
+                                 {res.type === 'pdf' && <FileText size={14} className="text-red-500" />}
+                                 <a href={res.url} target="_blank" className="truncate hover:underline text-slate-700 font-medium">{res.title}</a>
+                              </div>
+                              <button onClick={() => removeResource(topic.id, res.id)} className="text-slate-400 hover:text-red-500"><Trash2 size={14} /></button>
+                           </div>
+                         ))}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              {isModalOpen && (
+                <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
+                  <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6">
+                    <h3 className="text-lg font-bold text-slate-800 mb-4">Add Resource</h3>
+                    <div className="space-y-4">
+                      <select value={resType} onChange={(e) => setResType(e.target.value)} className="w-full border p-2 rounded"><option value="link">Link</option><option value="pdf">PDF</option></select>
+                      <input type="text" value={resTitle} onChange={(e) => setResTitle(e.target.value)} placeholder="Title" className="w-full border p-2 rounded" />
+                      <input type="url" value={resUrl} onChange={(e) => setResUrl(e.target.value)} placeholder="URL" className="w-full border p-2 rounded" />
+                      <div className="flex gap-2"><button onClick={() => setIsModalOpen(false)} className="flex-1 bg-slate-100 p-2 rounded">Cancel</button><button onClick={handleSaveResource} className="flex-1 bg-blue-600 text-white p-2 rounded">Save</button></div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </>
+          );
+        };
+
+        const Tracker = () => {
+          const { allTopics, completedTopics, toggleTopicCompletion } = usePlanner();
+          const total = allTopics.length;
+          const completed = completedTopics.length;
+          const percentage = Math.round((completed / total) * 100);
+          return (
+            <div className="max-w-4xl mx-auto py-8 px-4">
+              <div className="mb-8">
+                <h2 className="text-2xl font-bold text-slate-800">Syllabus Tracker ({percentage}%)</h2>
+                <div className="w-full bg-slate-200 rounded-full h-4 mt-2"><div className="bg-green-500 h-4 rounded-full" style={{ width: `${percentage}%` }}></div></div>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                {THEMES.map(theme => (
+                  <div key={theme} className="bg-white rounded-xl shadow-sm border p-6">
+                    <h3 className="text-lg font-bold text-slate-800 mb-4 border-b pb-2">{theme}</h3>
+                    <div className="space-y-3">
+                      {allTopics.filter(t => t.theme === theme).map(topic => (
+                        <div key={topic.id} className="flex items-center gap-3">
+                          <input type="checkbox" checked={completedTopics.includes(topic.id)} onChange={() => toggleTopicCompletion(topic.id)} className="w-5 h-5" />
+                          <span className={`text-sm ${completedTopics.includes(topic.id) ? 'line-through text-slate-400' : ''}`}>{topic.id} {topic.title}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        };
+
+        const DatePickerInput = ({ value, onChange, className }) => {
+            const appliedClass = className || "text-xs p-1.5";
+            return (
+            <div className="relative w-full group">
+              <input 
+                type="date" 
+                className={`w-full border border-slate-300 rounded pr-8 relative z-10 bg-white text-black outline-none focus:ring-2 focus:ring-blue-500 ${appliedClass}`} 
+                value={value} 
+                onChange={(e) => onChange(e.target.value)} 
+              />
+              <div className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 z-20 pointer-events-none group-hover:text-blue-500 transition-colors">
+                <CalendarIcon size={14} />
+              </div>
+            </div>
+            );
+        };
+
+        const CalendarView = () => {
+          const { selectedTopicIds, allTopics, schedule, updateSchedule } = usePlanner();
+          const [bulkStart, setBulkStart] = useState('');
+          const [bulkEnd, setBulkEnd] = useState('');
+          const [selectedSubIds, setSelectedSubIds] = useState(new Set());
+
+          const scheduledTopics = selectedTopicIds.map(id => allTopics.find(t => t.id === id)).filter(t => !!t);
+
+          // Get ALL visible subtopic IDs for "Select All"
+          const allVisibleSubIds = scheduledTopics.flatMap(t => t.subTopics.map(s => s.id));
+
+          // Handlers
+          const toggleSubId = (id) => {
+            const next = new Set(selectedSubIds);
+            if (next.has(id)) next.delete(id);
+            else next.add(id);
+            setSelectedSubIds(next);
+          };
+
+          const toggleTopic = (topic) => {
+            const subIds = topic.subTopics.map(s => s.id);
+            const next = new Set(selectedSubIds);
+            const allInTopicSelected = subIds.every(id => next.has(id));
+            
+            if (allInTopicSelected) {
+                subIds.forEach(id => next.delete(id));
+            } else {
+                subIds.forEach(id => next.add(id));
+            }
+            setSelectedSubIds(next);
+          };
+
+          const toggleSelectAll = () => {
+            const allSelected = allVisibleSubIds.every(id => selectedSubIds.has(id));
+            if (allSelected) {
+                setSelectedSubIds(new Set());
+            } else {
+                setSelectedSubIds(new Set(allVisibleSubIds));
+            }
+          };
+
+          const applyBulkDates = () => {
+            if (selectedSubIds.size === 0) return;
+            // Iterate and update
+            selectedSubIds.forEach(subId => {
+                const current = schedule[subId] || { startDate: '', endDate: '' };
+                const newStart = bulkStart || current.startDate;
+                const newEnd = bulkEnd || current.endDate;
+                updateSchedule(subId, newStart, newEnd);
+            });
+          };
+
+          return (
+            <div className="max-w-6xl mx-auto py-8 px-4">
+              <div className="flex items-center justify-between mb-6">
+                 <div>
+                   <h2 className="text-2xl font-bold text-slate-800">Lesson Schedule</h2>
+                   <p className="text-slate-500 text-sm">Select subtopics below to bulk assign dates.</p>
+                 </div>
+              </div>
+
+              {/* Bulk Toolbar */}
+              <div className="sticky top-0 z-30 bg-blue-50 border border-blue-200 p-4 rounded-lg mb-6 flex flex-wrap items-end gap-4 shadow-sm">
+                 <div>
+                    <label className="block text-xs font-bold text-blue-700 mb-1 uppercase">Start Date</label>
+                    <div className="w-48">
+                        <DatePickerInput 
+                            value={bulkStart} 
+                            onChange={setBulkStart}
+                            className="p-2 text-sm"
+                        />
+                    </div>
+                 </div>
+                 <div>
+                    <label className="block text-xs font-bold text-blue-700 mb-1 uppercase">End Date</label>
+                    <div className="w-48">
+                        <DatePickerInput 
+                            value={bulkEnd} 
+                            onChange={setBulkEnd}
+                            className="p-2 text-sm"
+                        />
+                    </div>
+                 </div>
+                 <button 
+                    onClick={applyBulkDates}
+                    disabled={selectedSubIds.size === 0}
+                    className="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded text-sm disabled:opacity-50 disabled:cursor-not-allowed transition-colors h-10"
+                 >
+                    Apply to {selectedSubIds.size} Selected
+                 </button>
+              </div>
+
+              <div className="bg-white shadow rounded-lg overflow-hidden border">
+                <table className="w-full text-left">
+                  <thead className="bg-slate-50 border-b">
+                    <tr>
+                      <th className="p-4 w-10">
+                        <input type="checkbox" checked={allVisibleSubIds.length > 0 && allVisibleSubIds.every(id => selectedSubIds.has(id))} onChange={toggleSelectAll} className="w-4 h-4 rounded border-gray-300" />
+                      </th>
+                      <th className="p-4 w-20">ID</th>
+                      <th className="p-4">Content</th>
+                      <th className="p-4 w-24">Level</th>
+                      <th className="p-4 w-40">Start</th>
+                      <th className="p-4 w-40">End</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {scheduledTopics.length === 0 ? (
+                        <tr><td colSpan={6} className="p-8 text-center text-slate-400">No topics in planner.</td></tr>
+                    ) : (
+                        scheduledTopics.map((topic) => {
+                          const allInTopicSelected = topic.subTopics.every(s => selectedSubIds.has(s.id));
+                          return (
+                              <React.Fragment key={topic.id}>
+                                <tr className="bg-slate-100/80">
+                                    <td className="p-4 w-10">
+                                        <input type="checkbox" checked={allInTopicSelected} onChange={() => toggleTopic(topic)} className="w-4 h-4 rounded border-gray-300" />
+                                    </td>
+                                    <td colSpan={5} className="p-2 px-0 font-bold text-sm text-slate-700">{topic.id}: {topic.title}</td>
+                                </tr>
+                                {topic.subTopics.map((sub) => (
+                                  <tr key={sub.id} className={selectedSubIds.has(sub.id) ? 'bg-blue-50/30' : ''}>
+                                    <td className="p-4 w-10">
+                                        <input type="checkbox" checked={selectedSubIds.has(sub.id)} onChange={() => toggleSubId(sub.id)} className="w-4 h-4 rounded border-gray-300" />
+                                    </td>
+                                    <td className="p-4 text-xs font-mono">{sub.id}</td>
+                                    <td className="p-4 text-sm">{sub.title}</td>
+                                    <td className="p-4">
+                                        <span className={`text-[10px] font-bold px-2 py-1 rounded uppercase tracking-wider ${
+                                            sub.level === 'Additional HL' 
+                                            ? 'bg-purple-100 text-purple-700' 
+                                            : 'bg-green-100 text-green-700'
+                                        }`}>
+                                            {sub.level === 'Additional HL' ? 'AHL' : 'SL'}
+                                        </span>
+                                    </td>
+                                    <td className="p-4"><DatePickerInput value={schedule[sub.id]?.startDate || ''} onChange={(v) => updateSchedule(sub.id, v, schedule[sub.id]?.endDate)} /></td>
+                                    <td className="p-4"><DatePickerInput value={schedule[sub.id]?.endDate || ''} onChange={(v) => updateSchedule(sub.id, schedule[sub.id]?.startDate, v)} /></td>
+                                  </tr>
+                                ))}
+                              </React.Fragment>
+                          );
+                        })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          );
+        };
+
+        const PDFPreview = () => {
+          const { selectedTopicIds, allTopics, resources, schedule } = usePlanner();
+
+          const selectedTopics = selectedTopicIds
+            .map(id => allTopics.find(t => t.id === id))
+            .filter(t => !!t);
+
+          const generatePDF = () => {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            
+            // Header
+            doc.setFontSize(20);
+            doc.text("IB Biology Pedagogical Sequence", 14, 20);
+            doc.setFontSize(10);
+            doc.setTextColor(100);
+            doc.text(`Generated on ${new Date().toLocaleDateString()}`, 14, 26);
+            doc.setTextColor(0);
+
+            let currentY = 35;
+
+            selectedTopics.forEach((topic, index) => {
+                const t = topic;
+                const res = resources[t.id] || [];
+
+                // Check page break
+                if (currentY > 250) {
+                    doc.addPage();
+                    currentY = 20;
+                }
+
+                // Topic Header
+                doc.setFontSize(14);
+                doc.setFont("helvetica", "bold");
+                doc.text(`${index + 1}. ${t.id} ${t.title}`, 14, currentY);
+                
+                // Topic Info
+                doc.setFontSize(10);
+                doc.setFont("helvetica", "normal");
+                doc.setTextColor(100);
+                doc.text(`${t.theme} • ${t.levelCategory}`, 14, currentY + 6);
+                doc.setTextColor(0);
+
+                // Content Table with Dates
+                const subtopicData = t.subTopics.map(st => {
+                    const dates = schedule[st.id];
+                    const dateStr = dates?.startDate 
+                        ? `${dates.startDate}${dates.endDate ? ' to ' + dates.endDate : ''}` 
+                        : '';
+                    return [st.id, st.title, st.level, dateStr];
+                });
+                
+                // Use autoTable attached to doc
+                if (doc.autoTable) {
+                    doc.autoTable({
+                        startY: currentY + 10,
+                        head: [['ID', 'Sub-topic', 'Level', 'Scheduled Dates']],
+                        body: subtopicData,
+                        theme: 'grid',
+                        styles: { fontSize: 9 },
+                        headStyles: { fillColor: [41, 128, 185] },
+                        columnStyles: {
+                            0: { cellWidth: 20 },
+                            2: { cellWidth: 25 },
+                            3: { cellWidth: 40 }
+                        },
+                        margin: { left: 14, right: 14 }
+                    });
+                    currentY = doc.lastAutoTable.finalY + 10;
+                } else {
+                    // Fallback if autoTable plugin missing
+                    currentY += 10;
+                    subtopicData.forEach(row => {
+                        doc.text(`${row[0]} ${row[1]}`, 14, currentY);
+                        currentY += 5;
+                    });
+                }
+
+                // Guiding Questions
+                if (t.guidingQuestions && t.guidingQuestions.length > 0) {
+                    if (currentY + (t.guidingQuestions.length * 5) + 10 > 280) { doc.addPage(); currentY = 20; }
+                    doc.setFont("helvetica", "italic");
+                    doc.text("Guiding Questions:", 14, currentY);
+                    currentY += 5;
+                    t.guidingQuestions.forEach(gq => {
+                        doc.text(`- ${gq}`, 18, currentY);
+                        currentY += 5;
+                    });
+                    currentY += 5;
+                }
+
+                // Resources
+                if (res.length > 0) {
+                    if (currentY + (res.length * 6) + 10 > 280) { doc.addPage(); currentY = 20; }
+                    doc.setFont("helvetica", "bold");
+                    doc.text("Resources:", 14, currentY);
+                    currentY += 6;
+                    doc.setFont("helvetica", "normal");
+                    res.forEach(r => {
+                        doc.setTextColor(0, 0, 255);
+                        const textStr = `[${r.type.toUpperCase()}] ${r.title}`;
+                        doc.text(textStr, 18, currentY);
+                        if (r.url) {
+                           const textWidth = doc.getTextWidth(textStr);
+                           doc.link(18, currentY - 4, textWidth, 5, { url: r.url });
+                        }
+                        currentY += 5;
+                    });
+                    doc.setTextColor(0);
+                    currentY += 10;
+                } else {
+                    currentY += 5;
+                }
+            });
+
+            doc.save("IB_Biology_Planner.pdf");
+          };
+
+          return (
+            <div className="max-w-4xl mx-auto py-8 px-4 text-center">
+              <div className="bg-slate-800 text-white rounded-xl p-10 shadow-lg">
+                <FileText size={64} className="mx-auto mb-6 text-blue-400" />
+                <h2 className="text-3xl font-bold mb-4">Ready to Export?</h2>
+                <p className="text-slate-300 mb-8 max-w-lg mx-auto">
+                  Review your sequence, ensuring all dates are set and resources are attached. 
+                  Click below to generate a professional PDF lesson plan.
+                </p>
+                <button 
+                  onClick={generatePDF}
+                  className="bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 px-8 rounded-full shadow-lg transition-transform hover:scale-105 flex items-center gap-2 mx-auto"
+                >
+                  <Download size={20} />
+                  Download Sequence PDF
+                </button>
+              </div>
+
+              <div className="mt-12 text-left">
+                 <h3 className="text-xl font-bold mb-4">Sequence Preview</h3>
+                 <div className="bg-white border rounded shadow-sm p-8 min-h-[500px]">
+                    {selectedTopics.length === 0 ? (
+                        <p className="text-slate-400 italic text-center mt-20">Sequence empty.</p>
+                    ) : (
+                        <div className="space-y-8">
+                            {selectedTopics.map((t, i) => (
+                                <div key={t.id} className="border-b pb-6 last:border-0">
+                                    <h4 className="font-bold text-lg">{i + 1}. {t.id} {t.title}</h4>
+                                    
+                                    <div className="ml-5 mt-4">
+                                        <h5 className="text-sm font-bold text-slate-500 uppercase mb-2">Content & Schedule</h5>
+                                        <div className="overflow-x-auto">
+                                            <table className="w-full text-sm text-left mb-4 border-collapse">
+                                                <thead className="bg-slate-50 border-b">
+                                                    <tr>
+                                                        <th className="p-2 border-r">ID</th>
+                                                        <th className="p-2 border-r w-1/2">Sub-topic</th>
+                                                        <th className="p-2">Dates</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody className="divide-y">
+                                                    {t.subTopics.map(st => {
+                                                        const dates = schedule[st.id];
+                                                        return (
+                                                            <tr key={st.id}>
+                                                                <td className="p-2 border-r font-mono text-xs">{st.id}</td>
+                                                                <td className="p-2 border-r">{st.title}</td>
+                                                                <td className="p-2 text-slate-500 text-xs">
+                                                                    {dates?.startDate ? `${dates.startDate} ${dates.endDate ? ' - ' + dates.endDate : ''}` : '-'}
+                                                                </td>
+                                                            </tr>
+                                                        );
+                                                    })}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+
+                                    {resources[t.id]?.length > 0 && (
+                                        <div className="mt-3 bg-slate-50 p-3 rounded">
+                                            <p className="text-xs font-bold uppercase text-slate-500 mb-1">Attached Resources</p>
+                                            <ul className="text-sm space-y-1">
+                                                {resources[t.id].map(r => (
+                                                    <li key={r.id} className="text-blue-600 underline truncate">{r.title}</li>
+                                                ))}
+                                            </ul>
+                                        </div>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                 </div>
+              </div>
+            </div>
+          );
+        };
+
+        const DataControls = () => {
+            const { resetAllData, exportBackup, importBackup } = usePlanner();
+            const [isOpen, setIsOpen] = useState(false);
+            const menuRef = useRef(null);
+            const fileInputRef = useRef(null);
+
+            useEffect(() => {
+                const handleClickOutside = (event) => {
+                    if (menuRef.current && !menuRef.current.contains(event.target)) {
+                        setIsOpen(false);
+                    }
+                };
+                document.addEventListener("mousedown", handleClickOutside);
+                return () => document.removeEventListener("mousedown", handleClickOutside);
+            }, []);
+
+            const handleFileChange = (e) => {
+                if (e.target.files && e.target.files[0]) {
+                    importBackup(e.target.files[0]);
+                    setIsOpen(false);
+                    e.target.value = ''; 
+                }
+            };
+
+            return (
+                <div className="relative" ref={menuRef}>
+                    <button 
+                        onClick={() => setIsOpen(!isOpen)}
+                        className="flex items-center gap-2 px-3 py-2 rounded-md text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors"
+                    >
+                        <Database size={18} />
+                        <span>Data</span>
+                        {isOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                    </button>
+
+                    {isOpen && (
+                        <div className="absolute right-0 mt-2 w-72 bg-white rounded-lg shadow-xl border border-slate-200 z-50 overflow-hidden">
+                            
+                            <div className="p-3 bg-slate-50 border-b border-slate-100">
+                                <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Auto-Save Active</h4>
+                                <p className="text-[10px] text-slate-400">
+                                    Changes are saved to this browser automatically.
+                                </p>
+                            </div>
+
+                            <div className="p-3">
+                                <h4 className="text-xs font-bold text-blue-700 uppercase tracking-wider mb-2">Backup / Transfer</h4>
+                                <p className="text-[10px] text-blue-600 mb-3">
+                                    Save to file to move data to another device.
+                                </p>
+                                
+                                <button 
+                                    onClick={exportBackup}
+                                    className="w-full flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold py-2 rounded mb-2 transition-colors"
+                                >
+                                    <Download size={14} /> Download File
+                                </button>
+
+                                <button 
+                                    onClick={() => fileInputRef.current.click()}
+                                    className="w-full flex items-center justify-center gap-2 bg-white border border-blue-300 hover:bg-blue-50 text-blue-700 text-xs font-bold py-2 rounded transition-colors"
+                                >
+                                    <Upload size={14} /> Load from File
+                                </button>
+                                <input 
+                                    type="file" 
+                                    ref={fileInputRef} 
+                                    className="hidden" 
+                                    accept=".json" 
+                                    onChange={handleFileChange}
+                                    onClick={(e) => { e.target.value = null; }}
+                                />
+                            </div>
+
+                            <div className="p-2 border-t border-slate-100">
+                                <button onClick={resetAllData} className="w-full text-left px-2 py-1.5 text-xs hover:bg-red-50 text-red-600 rounded flex items-center gap-2">
+                                    <Trash2 size={12} /> Clear Browser Data
+                                </button>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        const NavButton = ({ active, onClick, icon, label }) => (
+          <button
+            onClick={onClick}
+            className={`flex items-center gap-2 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
+              active 
+                ? 'bg-blue-50 text-blue-700' 
+                : 'text-slate-500 hover:text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            {icon}
+            {label}
+          </button>
+        );
+
+        // --- Main App Component ---
+        const App = () => {
+          const [activeTab, setActiveTab] = useState('planner');
+
+          return (
+            <div className="h-screen w-screen bg-slate-100 flex flex-col overflow-hidden">
+              {/* Navbar - Fixed Height */}
+              <nav className="flex-none bg-white border-b shadow-sm z-50">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                  <div className="flex justify-between h-16">
+                    <div className="flex items-center gap-6">
+                        <div className="flex items-center">
+                           <span className="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-600 to-teal-500">
+                             BioPlanner
+                           </span>
+                           <span className="ml-2 px-2 py-0.5 rounded text-xs bg-slate-100 text-slate-500 font-medium">
+                             IB Biology
+                           </span>
+                        </div>
+                    </div>
+                    
+                    <div className="flex space-x-2 items-center">
+                      <NavButton 
+                        active={activeTab === 'planner'} 
+                        onClick={() => setActiveTab('planner')}
+                        icon={<Layout size={18} />}
+                        label="Planner"
+                      />
+                      <NavButton 
+                        active={activeTab === 'tracker'} 
+                        onClick={() => setActiveTab('tracker')}
+                        icon={<CheckSquare size={18} />}
+                        label="Tracker"
+                      />
+                      <NavButton 
+                        active={activeTab === 'calendar'} 
+                        onClick={() => setActiveTab('calendar')}
+                        icon={<CalendarIcon size={18} />}
+                        label="Calendar"
+                      />
+                      <NavButton 
+                        active={activeTab === 'preview'} 
+                        onClick={() => setActiveTab('preview')}
+                        icon={<FileOutput size={18} />}
+                        label="Export"
+                      />
+                      <div className="h-6 w-px bg-slate-300 mx-2"></div>
+                      <DataControls />
+                    </div>
+                  </div>
+                </div>
+              </nav>
+
+              {/* Main Content - Flex Grow + Hidden Overflow to contain scrollbars */}
+              <main className="flex-1 w-full max-w-7xl mx-auto p-4 overflow-hidden relative">
+                {activeTab === 'planner' && (
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6 h-full">
+                    <div className="md:col-span-1 h-full overflow-hidden">
+                      <TopicCatalog />
+                    </div>
+                    <div className="md:col-span-2 h-full overflow-hidden">
+                      <LessonPlan />
+                    </div>
+                  </div>
+                )}
+                
+                {activeTab === 'tracker' && (
+                  <div className="h-full overflow-y-auto">
+                    <Tracker />
+                  </div>
+                )}
+                
+                {activeTab === 'calendar' && (
+                  <div className="h-full overflow-y-auto">
+                    <CalendarView />
+                  </div>
+                )}
+                
+                {activeTab === 'preview' && (
+                  <div className="h-full overflow-y-auto">
+                    <PDFPreview />
+                  </div>
+                )}
+              </main>
+            </div>
+          );
+        };
+
+        /**
+         * ------------------------------------------------------------------
+         * 5. ROOT RENDER
+         * ------------------------------------------------------------------
+         */
+        
+        // Populate full syllabus data into global scope to ensure context has access even if abbreviated above
+        window.FULL_SYLLABUS = SYLLABUS_DATA; 
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(
+          <React.StrictMode>
+            <PlannerProvider>
+              <App />
+            </PlannerProvider>
+          </React.StrictMode>
+        );
+    </script>
+</body>
+</html>
